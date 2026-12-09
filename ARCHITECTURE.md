@@ -68,9 +68,16 @@ renders unknown content blocks as text (preserving strict malformed known-block 
 valid hosted server tools without `input_schema` (converting matching `tool_choice` to serial-constraint-preserving `auto`, exposed by
 `antigravity.ts` via `x-meridian-dropped-tools` and one warning log per request), and ignores
 numeric `temperature`/`top_p`/`top_k`.
-Its opt-in numeric thinking-budget normalization maps to Gemini
-effort variants before continuation identity is calculated; runtime model discovery
-checks availability, and responses expose the effective model.
+Under explicit opt-in (`MERIDIAN_AGY_ADAPT_THINKING_BUDGETS=1`),
+numeric thinking-budget normalization retains baseline threshold remapping to the
+closest discovered Gemini effort variant for both suffixed and unsuffixed Gemini
+slugs; without enabled numeric thinking, effort mapping (`minimal` -> `low`,
+`xhigh`/`max` -> discovered `-xhigh` or `-high`) maps unsuffixed Gemini models
+to the closest discovered variant while keeping explicit
+`-low`/`-medium`/`-high`/`-xhigh` suffixes authoritative
+over `output_config.effort`, all before continuation identity is calculated.
+Runtime model discovery checks availability, and responses expose the effective
+model when adapted.
 `antigravityRuntime.ts` owns the official CLI subprocesses and loopback MCP transport.
 Its bounded interrupted-continuation fingerprints permit only exact completed-result
 replay after cancellation, a retryable failed response (401/408/429/499/5xx) or a deadline joins the old process, before any subsequent client
@@ -296,6 +303,7 @@ src/
 │   ├── sseFailureSniff.ts     ← SSE framing/classification and bounded priority stream transport (leaf)
 │   ├── models.ts              ← Model mapping, Claude executable resolution
 │   ├── authStatusProcess.ts   ← Bounded auth/resolver children and explicit process/pipe joins
+│   ├── claudeAuthProbe.ts      ← Classifies completed Claude auth subprocess replies
 │   ├── claudeResolverOwnership.ts ← Independent leases for shared async resolver custody
 │   ├── authStatusOwnership.ts ← Per-instance ownership of shared auth-status refreshes
 │   ├── claudeExecutablePreference.ts ← System/bundled/custom executable choice, read from settings.json (leaf)
@@ -326,6 +334,7 @@ src/
 │   │   ├── turnCoordinator.ts ← Process-wide serialization for reliable session IDs
 │   │   ├── crossProcessTurnCoordinator.ts ← Durable coordination across proxy processes
 │   │   ├── processIncarnation.ts ← Process/host identity for lock ownership
+│   │   ├── liveLockTokens.ts  ← Lock tokens this process holds; tells its leaked locks from live ones
 │   │   └── durableFileSystem.ts ← Durable file operations
 │   ├── sessionStore.ts        ← Shared file store (cross-proxy session resume)
 │   ├── sessionGcLimits.ts     ← Session GC deletion, shutdown and backlog limits and their resolution (PURE)
@@ -494,6 +503,7 @@ site carries a `NOTE: agent-specific` marker.
 | Passthrough mode | `passthroughTools.ts` | Agent-agnostic but OpenCode-motivated. Keep as-is. |
 | SDK search under the client prefix | `passthroughTools.ts` (`sdkOwnsPrefixedToolSearch`) and `passthroughEarlyStop.ts` (`isSdkToolSearchCall`), used by `server.ts` | A model can call `mcp__oc__ToolSearch` from the deferred-tools note. With deferred tools and no client tool behind that name it is the SDK's: filtered from responses and never tracked as a client call. |
 | Client-owned tool search (#1478) | `passthroughTools.ts` (`clientOwnsToolSearch`), used by `server.ts` and `passthroughEarlyStop.ts` | Claude Code's convention: a loaded tool named `ToolSearch` beside `defer_loading` tools. Detected from the request's shape rather than the adapter, so Claude Code traffic routed to another adapter (`x-meridian-agent`, an adapter instance) is handled the same way. |
+| Trailing tool reminders | `server.ts` and `passthroughEarlyStop.ts` | Claude Code, Oh My Pi, OpenCode, and LiteLLM resume from a validated tool checkpoint when a final text reminder follows the same pending tool results. The SDK receives the reminder as user text. |
 
 ## Session Management
 

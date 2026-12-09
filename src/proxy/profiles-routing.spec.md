@@ -61,6 +61,11 @@ User-facing behavior: `docs/profiles.md`. Throttling and `[1m]` bench scope:
   conversations drain back to a recovered preferred account
   (`priorityFailback: next-user-turn` additionally allows an attested human turn
   to fail back).
+- A durable priority attempt is released after an explicit Haiku thinking
+  validation rejection before SDK execution. The router settles the exact
+  claim before returning the validation error. The client can then correct
+  and retry the same attested turn. Other validation or runtime errors do
+  not by themselves authorize relinquishing the claim.
 - **`active+priority`** puts the manually active profile first and the priority
   order behind it, and the active profile **outranks** an existing session
   assignment: here the head moves only because a human or supervisor moved it,
@@ -167,6 +172,13 @@ User-facing behavior: `docs/profiles.md`. Throttling and `[1m]` bench scope:
   `claude auth status` and contributes nothing to duplicate detection, so a
   profile re-logged into another account with `claude login` is never flagged
   from its previous account's record.
+- **A failed check leaves Claude login unverified.** `meridian profile list`
+  distinguishes subprocess and provider failures from an explicit logout.
+  Claude Code can exit 1 with valid `loggedIn: false` JSON. The background
+  cache accepts that answer when neither output stream reports a provider
+  connection failure. On failure it retains the prior status and retries with
+  the existing backoff. An unexplained missing quota observation is an upstream
+  error. A confirmed missing credential stays `no_token`.
 - **Login history is Meridian's own record, per credential.**
   `auth-lifecycle.json` beside settings (Claude Code owns and wipes the
   credential file) keeps, keyed by the credential store's `refreshKey`: when
